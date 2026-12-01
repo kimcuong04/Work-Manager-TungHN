@@ -48,6 +48,22 @@ function mapEvent(r: Record<string, any>, files: LinkedFile[], brands: { id: str
     folderPath: strOrNull(r.folder_path),
     files,
     importCount: Number(r.import_count) || 0,
+    source: r.source === 'GOOGLE' ? 'GOOGLE' : 'LOCAL',
+    google:
+      r.source === 'GOOGLE'
+        ? {
+            calendarId: str(r.google_calendar_id),
+            calendarName: str(r.google_calendar_name),
+            startTime: strOrNull(r.start_time),
+            endTime: strOrNull(r.end_time),
+            endDate: strOrNull(r.end_date),
+            location: str(r.location),
+            description: str(r.description),
+            link: strOrNull(r.google_link),
+            deleted: !!r.google_deleted,
+            syncedAt: strOrNull(r.synced_at),
+          }
+        : null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -100,8 +116,9 @@ export function createEvent(ctx: Ctx, input: TempEventInput, opts: { noteHtml?: 
 }
 
 export function updateEvent(ctx: Ctx, id: string, input: TempEventInput): TempEvent {
-  getEvent(ctx, id);
-  const v = normalize(ctx, input, id);
+  const cur = getEvent(ctx, id);
+  // Sự kiện Google: tên / ngày do Google quản lý (lần đồng bộ sau sẽ ghi đè) — chỉ sửa STT và Hãng.
+  const v = normalize(ctx, cur.source === 'GOOGLE' ? { ...input, name: cur.name, eventDate: cur.eventDate } : input, id);
   ctx.db.tx(() => {
     ctx.db.run('UPDATE temp_events SET stt = ?, name = ?, event_date = ?, updated_at = ? WHERE id = ?', [v.stt, v.name, v.eventDate, now(), id]);
     writeBrands(ctx, id, v.brandIds);

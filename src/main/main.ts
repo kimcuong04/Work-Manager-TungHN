@@ -12,6 +12,7 @@ import { cleanupOrphanImages, imagePath, thumbPath } from './integration/images'
 import { initLogger, log } from './logger';
 import { createPlatform } from './platform';
 import { rotateStartupBackups } from './services/backup';
+import { GOOGLE_ENDPOINTS, testEndpoints } from './services/google';
 import { referencedImageKeys } from './services/records';
 import { getSettings } from './services/settings';
 import { createUpdater, type Updater } from './updater';
@@ -199,6 +200,8 @@ async function start() {
       app.exit(0);
     },
     dataLocation: { configDir: configDir(), defaultDir: defaultDataDir() },
+    // Bản chạy từ source (dev / e2e) mới cho trỏ sang máy chủ Google giả lập trên 127.0.0.1; bản cài luôn dùng Google thật.
+    googleEndpoints: (!app.isPackaged && testEndpoints(process.env.PPM_GOOGLE_TEST_BASE ?? '')) || GOOGLE_ENDPOINTS,
     async writeClipboardImage(file) {
       const img = nativeImage.createFromPath(file);
       if (img.isEmpty()) return false;

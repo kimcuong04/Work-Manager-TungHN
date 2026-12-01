@@ -1,5 +1,6 @@
 // Smoke test end-to-end: chạy app Electron thật (bản build), thao tác UI và chụp màn hình vào .e2e-data/shots.
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
 import electronPath from 'electron';
@@ -18,6 +19,59 @@ const day = (offset) => {
   d.setDate(d.getDate() + offset);
   return iso(d);
 };
+
+// Máy chủ Google giả lập (OAuth token + Calendar API) — app (bản chưa đóng gói) trỏ tới qua PPM_GOOGLE_TEST_BASE.
+const G_CLIENT = '1234-e2e.apps.googleusercontent.com';
+const gState = { removeDemo: false, revoked: 0 };
+const gServer = http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://127.0.0.1');
+  const send = (obj, status = 200) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(obj));
+  };
+  let body = '';
+  for await (const c of req) body += c;
+  if (u.pathname === '/token') {
+    const p = new URLSearchParams(body);
+    if (p.get('client_id') !== G_CLIENT || p.get('client_secret') !== 'GOCSPX-e2e') return send({ error: 'invalid_client' }, 401);
+    if (p.get('grant_type') === 'authorization_code' && (p.get('code') !== 'e2e-code' || !p.get('code_verifier'))) return send({ error: 'invalid_grant' }, 400);
+    return send({ access_token: 'e2e-access', expires_in: 3600, ...(p.get('grant_type') === 'authorization_code' ? { refresh_token: 'e2e-refresh' } : {}) });
+  }
+  if (u.pathname === '/revoke') {
+    gState.revoked++;
+    return send({});
+  }
+  if (req.headers.authorization !== 'Bearer e2e-access') return send({ error: { message: 'unauthorized' } }, 401);
+  if (u.pathname === '/calendar/v3/users/me/calendarList')
+    return send({
+      items: [
+        { id: 'tung@gmail.com', summary: 'tung@gmail.com', primary: true, backgroundColor: '#039be5' },
+        { id: 'team@group.calendar.google.com', summary: 'Lịch nhóm Sale', backgroundColor: '#f4511e' },
+      ],
+    });
+  const m = u.pathname.match(/^\/calendar\/v3\/calendars\/([^/]+)\/events$/);
+  if (m) {
+    const t = new Date(u.searchParams.get('timeMin'));
+    const at = (d, h, mi = 0) => new Date(t.getFullYear(), t.getMonth(), d, h, mi).toISOString();
+    const ymd = (d) => iso(new Date(t.getFullYear(), t.getMonth(), d));
+    const items =
+      decodeURIComponent(m[1]) === 'tung@gmail.com'
+        ? [
+            {
+              id: 'g-hop', summary: 'Họp chốt BOQ với khách', start: { dateTime: at(3, 9) }, end: { dateTime: at(3, 10, 30) }, location: 'VP khách - Tầng 5',
+              description: 'Mang theo <b>bản vẽ</b> và báo giá<br>Liên hệ: anh Nam', htmlLink: 'https://calendar.google.com/calendar/event?eid=e2e1',
+            },
+            ...(gState.removeDemo ? [] : [{ id: 'g-demo', summary: 'Demo camera AI', start: { dateTime: at(10, 14) }, end: { dateTime: at(10, 16) } }]),
+            { id: 'g-expo', summary: 'Triển lãm Vietnam Expo', start: { date: ymd(20) }, end: { date: ymd(23) } },
+          ]
+        : [{ id: 'g-team', summary: 'Họp nhóm Sale', start: { dateTime: at(5, 8, 30) }, end: { dateTime: at(5, 9, 30) } }];
+    return send({ items });
+  }
+  send({ error: { message: 'not found' } }, 404);
+});
+await new Promise((r) => gServer.listen(0, '127.0.0.1', r));
+gServer.unref();
+const googleBase = `http://127.0.0.1:${gServer.address().port}`;
 
 const projectsRoot = path.join(root, 'projects');
 fs.mkdirSync(projectsRoot, { recursive: true });
@@ -71,7 +125,7 @@ async function launch() {
   const app = await electron.launch({
     executablePath: electronPath,
     args: ['.'],
-    env: { ...process.env, PPM_DATA_DIR: dataDir, VITE_DEV_SERVER_URL: '' },
+    env: { ...process.env, PPM_DATA_DIR: dataDir, VITE_DEV_SERVER_URL: '', PPM_GOOGLE_TEST_BASE: googleBase },
   });
   const win = await app.firstWindow();
   await win.setViewportSize({ width: 1440, height: 880 });
@@ -2323,6 +2377,96 @@ try {
       'Sự kiện tạm thời: bấm một dòng → panel xem nhanh (Hãng, ghi chú gần nhất, file, bảng import); Mở chi tiết → trang chi tiết',
       hashAfterClick === '#/events' && /Axis/.test(panel) && /Hikvision/.test(panel) && /Mang 3 camera demo/.test(panel) && /Ke hoach trien lam\.docx/.test(panel) && /Tu rack \(1\)/.test(panel) && hashOpened.startsWith('#/events/'),
       hashAfterClick + ' → ' + hashOpened,
+    );
+  }
+
+  // --- v1.18: Google Calendar → Sự kiện tạm thời (máy chủ Google giả lập, chỉ kéo về) ---
+  {
+    await go(win, '#/');
+    await win.locator('.sidebar').getByRole('link', { name: 'Sự kiện tạm thời' }).click();
+    await win.waitForSelector('.events-table');
+    await win.locator('.page-head').getByRole('button', { name: 'Google Calendar' }).click();
+    await win.waitForSelector('#g-client-id');
+    await shot(win, '77a-google-setup');
+    await win.locator('#g-client-id').fill(G_CLIENT);
+    await win.locator('#g-client-secret').fill('GOCSPX-e2e');
+    await win.locator('.modal').getByRole('button', { name: 'Lưu', exact: true }).click();
+    await win.locator('.modal').getByRole('button', { name: 'Đăng nhập Google' }).waitFor();
+    // Giả lập trình duyệt: người dùng chọn tài khoản + Cho phép → Google chuyển về cổng loopback của app kèm mã.
+    await app.evaluate(({ shell }) => {
+      globalThis.__gOpened = [];
+      shell.openExternal = async (u) => {
+        globalThis.__gOpened.push(u);
+        const url = new URL(u);
+        const redirect = url.searchParams.get('redirect_uri');
+        if (!redirect) return;
+        const back = new URL(redirect);
+        back.searchParams.set('state', url.searchParams.get('state'));
+        back.searchParams.set('code', 'e2e-code');
+        setTimeout(() => fetch(back).catch(() => undefined), 400);
+      };
+    });
+    await win.locator('.modal').getByRole('button', { name: 'Đăng nhập Google' }).click();
+    await win.waitForTimeout(150);
+    await shot(win, '77b-google-waiting');
+    await win.locator('.modal').getByText('Đã kết nối', { exact: true }).waitFor({ timeout: 8000 });
+    await win.locator('.modal .google-cal-list input[type=checkbox]').first().waitFor();
+    const gAuthUrl = (await app.evaluate(() => globalThis.__gOpened))[0] ?? '';
+    const primaryTicked = await win.locator('.modal .google-cal-list label', { hasText: 'tung@gmail.com' }).locator('input').isChecked();
+    await win.locator('.modal .google-cal-list label', { hasText: 'Lịch nhóm Sale' }).locator('input').check();
+    const gMonth = await win.locator('#g-month').inputValue();
+    await shot(win, '77c-google-connected');
+    await win.locator('.modal').getByRole('button', { name: /Đồng bộ tháng này/ }).click();
+    await win.locator('.modal .google-sync-result').waitFor({ timeout: 8000 });
+    const summary1 = await win.locator('.modal .google-sync-result').innerText();
+    await shot(win, '77d-google-synced');
+    await win.locator('.modal-foot').getByRole('button', { name: 'Đóng' }).click();
+    await win.waitForTimeout(400);
+    const gList = await call(win, 'listEvents');
+    const gEv = gList.filter((e) => e.source === 'GOOGLE');
+    const seg = win.locator('[aria-label="Nguồn sự kiện"]');
+    await seg.getByRole('button', { name: 'GG Calendar' }).click();
+    await win.waitForTimeout(200);
+    const rowsG = await win.locator('.events-table tbody tr').count();
+    const hopRow = await win.locator('.events-table tbody tr', { hasText: 'Họp chốt BOQ' }).innerText();
+    await shot(win, '77e-events-google-filter');
+    await seg.getByRole('button', { name: 'Local' }).click();
+    await win.waitForTimeout(200);
+    const rowsL = await win.locator('.events-table tbody tr').count();
+    await seg.getByRole('button', { name: 'Tất cả' }).click();
+    await win.waitForTimeout(200);
+    const rowsAll = await win.locator('.events-table tbody tr').count();
+    check(
+      'Google Calendar: nhập Client ID → Đăng nhập trên trình duyệt (chỉ quyền đọc) → chọn lịch + tháng → Đồng bộ; lọc GG Calendar / Local / Tất cả',
+      /calendar\.readonly/.test(decodeURIComponent(gAuthUrl)) && primaryTicked && gMonth === day(0).slice(0, 7) && gEv.length === 4 && /thêm 4/.test(summary1) &&
+        rowsG === 4 && rowsL === gList.length - 4 && rowsAll === gList.length && /09:00–10:30/.test(hopRow),
+      JSON.stringify({ summary1, rowsG, rowsL, rowsAll, hop: hopRow.replace(/\s+/g, ' ') }),
+    );
+
+    await win.locator('.events-table tbody tr', { hasText: 'Họp chốt BOQ' }).click();
+    await win.waitForSelector('.side-panel');
+    const gPanel = await win.locator('.side-panel').innerText();
+    await shot(win, '77f-google-event-preview');
+    const demo = gEv.find((e) => e.name === 'Demo camera AI');
+    await call(win, 'saveEventNote', demo.id, { noteDate: day(0), html: '<div>Chuẩn bị 2 thiết bị trình diễn</div>' });
+    gState.removeDemo = true;
+    const r2 = await call(win, 'googleSync', gMonth, ['tung@gmail.com', 'team@group.calendar.google.com']);
+    await go(win, '#/');
+    await win.waitForTimeout(200);
+    await go(win, '#/events');
+    await win.waitForSelector('.events-table');
+    const demoRow = await win.locator('.events-table tbody tr', { hasText: 'Demo camera AI' }).innerText();
+    await win.locator('.events-table tbody tr', { hasText: 'Họp chốt BOQ' }).getByRole('button', { name: 'Sửa Họp chốt BOQ với khách' }).click();
+    await win.waitForSelector('#ev-name');
+    const nameLocked = await win.locator('#ev-name').evaluate((el) => el.readOnly);
+    await shot(win, '77g-google-event-edit');
+    await win.locator('.modal-foot').getByRole('button', { name: 'Hủy' }).click();
+    await shot(win, '77h-google-deleted-kept');
+    check(
+      'Google Calendar: sự kiện có giờ, địa điểm, mô tả, link mở trên Google; tên/ngày khóa khi sửa; xóa trên Google mà còn ghi chú thì giữ + đánh dấu',
+      /VP khách - Tầng 5/.test(gPanel) && /Mang theo bản vẽ và báo giá/.test(gPanel) && /Mở trên Google/.test(gPanel) && r2.kept === 1 && r2.total === 3 &&
+        /Đã xóa trên Google/.test(demoRow) && nameLocked === true,
+      JSON.stringify({ r2, demo: demoRow.replace(/\s+/g, ' ').slice(0, 80) }),
     );
   }
 

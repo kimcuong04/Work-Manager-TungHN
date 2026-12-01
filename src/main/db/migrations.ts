@@ -811,6 +811,27 @@ INSERT INTO temp_event_brands (event_id, brand_id, sort_order) SELECT id, brand_
 UPDATE temp_events SET brand_id = NULL WHERE brand_id IS NOT NULL;
 `;
 
+/**
+ * v1.18: Sự kiện tạm thời lấy từ Google Calendar (chỉ kéo về). `source` = LOCAL | GOOGLE; sự kiện Google định danh bằng
+ * (google_calendar_id, google_event_id). Tên / ngày / giờ / địa điểm / mô tả do Google quản lý (đồng bộ ghi đè);
+ * ghi chú, Hãng, file, import vẫn là dữ liệu local. `google_deleted` = đã xóa trên Google nhưng còn dữ liệu local nên giữ.
+ */
+const V17 = `
+ALTER TABLE temp_events ADD COLUMN source TEXT NOT NULL DEFAULT 'LOCAL';
+ALTER TABLE temp_events ADD COLUMN google_calendar_id TEXT;
+ALTER TABLE temp_events ADD COLUMN google_calendar_name TEXT;
+ALTER TABLE temp_events ADD COLUMN google_event_id TEXT;
+ALTER TABLE temp_events ADD COLUMN start_time TEXT;
+ALTER TABLE temp_events ADD COLUMN end_time TEXT;
+ALTER TABLE temp_events ADD COLUMN end_date TEXT;
+ALTER TABLE temp_events ADD COLUMN location TEXT NOT NULL DEFAULT '';
+ALTER TABLE temp_events ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE temp_events ADD COLUMN google_link TEXT;
+ALTER TABLE temp_events ADD COLUMN google_deleted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE temp_events ADD COLUMN synced_at TEXT;
+CREATE UNIQUE INDEX ux_temp_events_google ON temp_events(google_calendar_id, google_event_id) WHERE google_event_id IS NOT NULL;
+`;
+
 const DEFAULT_STATUS_COLORS: Record<string, string> = {
   'mới nhận': '#3b82f6',
   'đang làm': '#f59e0b',
@@ -968,6 +989,10 @@ export const MIGRATIONS: Migration[] = [
   {
     version: 16,
     up: (db) => db.exec(V16),
+  },
+  {
+    version: 17,
+    up: (db) => db.exec(V17),
   },
 ];
 

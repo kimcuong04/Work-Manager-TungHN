@@ -19,6 +19,9 @@ import type {
   CompanionPayment,
   CompanionPaymentInput,
   TempEvent,
+  GoogleCalendarInfo,
+  GoogleStatus,
+  GoogleSyncResult,
   TempEventInput,
   DayNote,
   FreelanceSaveOptions,
@@ -151,6 +154,17 @@ export interface Api {
   removeEventImport(eventId: string, importId: string): Promise<void>;
   renameEventImport(eventId: string, importId: string, name: string): Promise<ProjectImport>;
   reorderEventImports(eventId: string, ids: string[]): Promise<ProjectImport[]>;
+  /** Google Calendar → Sự kiện tạm thời (chỉ kéo về). */
+  googleStatus(): Promise<GoogleStatus>;
+  /** `clientSecret` null = giữ Secret đã lưu. */
+  googleSaveConfig(clientId: string, clientSecret: string | null): Promise<GoogleStatus>;
+  /** Mở trình duyệt đăng nhập Google; xong khi người dùng cho phép (hoặc hủy / hết 5 phút). */
+  googleConnect(): Promise<GoogleStatus>;
+  googleCancelConnect(): Promise<void>;
+  googleDisconnect(): Promise<GoogleStatus>;
+  googleListCalendars(): Promise<GoogleCalendarInfo[]>;
+  /** `month`: yyyy-mm. */
+  googleSync(month: string, calendarIds: string[]): Promise<GoogleSyncResult>;
 
   /** Import nhiều dòng từ .xlsx (đã map cột) vào Pre-sales / Post-sales / Warranty / Job Freelance. */
   bulkImport(spec: BulkImportSpec): Promise<BulkImportResult>;

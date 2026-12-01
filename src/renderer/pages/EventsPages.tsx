@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { ArrowLeft, ArrowRight, CalendarRange, FileSpreadsheet, FileText, FolderOpen, Link2Off, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarRange, CalendarSync, ExternalLink, FileSpreadsheet, FileText, FolderOpen, Link2Off, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import { formatDate, formatDateTime } from '../../shared/dates';
 import { isNoteEmpty } from '../../shared/noteHtml';
 import { buildHaystack, compareVi, matchesQuery, normalizeText } from '../../shared/text';
@@ -9,6 +9,7 @@ import { hasErrors, validateEventInput } from '../../shared/validation';
 import { api } from '../api';
 import { Breadcrumbs, DateInput, EmptyState, Field, MultiSearchSelect, MultiSelect, SearchInput, SortHeader } from '../components/common';
 import { FileStatusRow } from '../components/FileLink';
+import { GoogleCalendarDialog } from '../components/GoogleCalendarDialog';
 import { LocalLinkButton } from '../components/LinkFields';
 import { Modal, SidePanel } from '../components/Modal';
 import { ProjectImports, type ImportOps } from '../components/ProjectImports';
@@ -23,6 +24,58 @@ import { useBrandOptions } from './WarrantyPage';
 
 export const EVENTS_TITLE = 'Sự kiện tạm thời';
 const dash = <span className="faint">—</span>;
+
+/** Ngày (+ giờ, ngày kết thúc) của sự kiện; sự kiện Google cả ngày chỉ có ngày. */
+export function eventWhen(e: TempEvent): string {
+  if (!e.eventDate) return '';
+  const g = e.google;
+  let s = formatDate(e.eventDate);
+  if (g?.startTime) s += ` ${g.startTime}${g.endTime && !g.endDate ? `–${g.endTime}` : ''}`;
+  if (g?.endDate) s += ` → ${formatDate(g.endDate)}${g.endTime ? ` ${g.endTime}` : ''}`;
+  return s;
+}
+
+const GoogleChip = () => (
+  <span className="src-chip" title="Sự kiện từ Google Calendar" aria-label="Google Calendar">
+    G
+  </span>
+);
+
+/** Thông tin chỉ có ở sự kiện Google: lịch, địa điểm, mô tả, link mở trên Google Calendar. */
+function GoogleInfoRows({ event }: { event: TempEvent }) {
+  const { toastError } = useUi();
+  const g = event.google;
+  if (!g) return null;
+  return (
+    <>
+      <span className="k">Nguồn</span>
+      <span className="row wrap" style={{ gap: 6 }}>
+        <span>
+          <GoogleChip />
+          Google Calendar{g.calendarName ? ` · ${g.calendarName}` : ''}
+        </span>
+        {g.deleted && <span className="badge gone">Đã xóa trên Google</span>}
+        {g.link && (
+          <button className="btn sm ghost" onClick={() => void api.openExternalUrl(g.link!).catch(toastError)}>
+            <ExternalLink size={13} /> Mở trên Google
+          </button>
+        )}
+      </span>
+      {g.location && (
+        <>
+          <span className="k">Địa điểm</span>
+          <span style={{ wordBreak: 'break-word' }}>{g.location}</span>
+        </>
+      )}
+      {g.description && (
+        <>
+          <span className="k">Mô tả</span>
+          <span className="event-desc small">{g.description}</span>
+        </>
+      )}
+    </>
+  );
+}
 
 /** Thêm / sửa sự kiện: STT (tự gợi ý), Tên event, Ngày, Hãng (danh mục dùng chung); khi thêm có ô ghi chú hôm nay. */
 function EventForm({ event, onClose, onSaved }: { event?: TempEvent; onClose: () => void; onSaved: (e: TempEvent) => void }) {
@@ -45,6 +98,8 @@ function EventForm({ event, onClose, onSaved }: { event?: TempEvent; onClose: ()
   }, []);
   const errors = validateEventInput(form);
   const err = (k: string) => (submitted ? errors[k] : undefined);
+  // Sự kiện Google: tên / ngày do Google quản lý (đồng bộ lại sẽ ghi đè) nên không cho sửa ở đây.
+  const fromGoogle = event?.source === 'GOOGLE';
 
   const save = async () => {
     setSubmitted(true);
@@ -97,12 +152,24 @@ function EventForm({ event, onClose, onSaved }: { event?: TempEvent; onClose: ()
             />
           </Field>
           <Field label="Tên event" required error={err('name')} htmlFor="ev-name">
-            <input id="ev-name" autoFocus className={`input ${err('name') ? 'invalid' : ''}`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <input
+              id="ev-name"
+              autoFocus={!fromGoogle}
+              readOnly={fromGoogle}
+              className={`input ${err('name') ? 'invalid' : ''}`}
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
           </Field>
           <Field label="Ngày" error={err('eventDate')}>
-            <DateInput value={form.eventDate} onChange={(v) => setForm({ ...form, eventDate: v })} clearable />
+            {fromGoogle ? (
+              <input className="input" readOnly value={event ? eventWhen(event) : ''} aria-label="Ngày" />
+            ) : (
+              <DateInput value={form.eventDate} onChange={(v) => setForm({ ...form, eventDate: v })} clearable />
+            )}
           </Field>
         </div>
+        {fromGoogle && <div className="small muted">Sự kiện từ Google Calendar: tên và ngày giờ theo Google (đồng bộ lại sẽ cập nhật). Ở đây sửa được STT và Hãng.</div>}
         <Field label="Hãng" hint="Chọn được nhiều Hãng — danh mục Hãng dùng chung (Settings › Master Data › Job Chính).">
           <MultiSearchSelect options={brands.options} value={form.brandIds} onChange={(ids) => setForm({ ...form, brandIds: ids })} onCreate={brands.create} createLabel="Thêm Hãng" placeholder="Không bắt buộc" />
         </Field>
@@ -168,7 +235,7 @@ function EventPreview({ event, onClose, onOpen, onEdit, onDelete }: { event: Tem
   return (
     <SidePanel
       title={`${event.stt}. ${event.name}`}
-      subtitle={[event.eventDate ? formatDate(event.eventDate) : null, brandNames(event) || null].filter(Boolean).join(' · ') || EVENTS_TITLE}
+      subtitle={[eventWhen(event) || null, brandNames(event) || null].filter(Boolean).join(' · ') || EVENTS_TITLE}
       label="Xem nhanh sự kiện"
       onClose={onClose}
       footer={
@@ -187,7 +254,8 @@ function EventPreview({ event, onClose, onOpen, onEdit, onDelete }: { event: Tem
     >
       <div className="info-grid">
         <span className="k">Ngày</span>
-        <span>{event.eventDate ? formatDate(event.eventDate) : dash}</span>
+        <span>{eventWhen(event) || dash}</span>
+        <GoogleInfoRows event={event} />
         <span className="k">Hãng</span>
         <span>
           {event.brands.length ? (
@@ -260,6 +328,8 @@ export function EventsListPage() {
   const [items, setItems] = useState<TempEvent[] | null>(null);
   const [q, setQ] = useSessionState('events-q', '');
   const [brandIds, setBrandIds] = useSessionState<string[]>('events-brands', []);
+  const [source, setSource] = useSessionState<'ALL' | TempEvent['source']>('events-source', 'ALL');
+  const [googleOpen, setGoogleOpen] = useState(false);
   const [sort, setSort] = useLocalState<{ key: SortKey; dir: 'asc' | 'desc' }>('events-sort', { key: 'stt', dir: 'desc' });
   const [form, setForm] = useState<{ event?: TempEvent } | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
@@ -273,14 +343,19 @@ export function EventsListPage() {
     const nq = normalizeText(q);
     const sign = sort.dir === 'asc' ? 1 : -1;
     return (items ?? [])
-      .filter((e) => (!brandIds.length || e.brands.some((b) => brandIds.includes(b.id))) && matchesQuery(nq, buildHaystack([String(e.stt), e.name, ...e.brands.map((b) => b.name), e.note])))
+      .filter(
+        (e) =>
+          (source === 'ALL' || e.source === source) &&
+          (!brandIds.length || e.brands.some((b) => brandIds.includes(b.id))) &&
+          matchesQuery(nq, buildHaystack([String(e.stt), e.name, ...e.brands.map((b) => b.name), e.note, e.google?.location, e.google?.description])),
+      )
       .sort((a, b) => {
         if (sort.key === 'name') return sign * compareVi(a.name, b.name);
         if (sort.key === 'brand') return sign * compareVi(brandNames(a), brandNames(b)) || b.stt - a.stt;
         if (sort.key === 'eventDate') return sign * (a.eventDate ?? '').localeCompare(b.eventDate ?? '') || b.stt - a.stt;
         return sign * (a.stt - b.stt);
       });
-  }, [items, q, brandIds, sort]);
+  }, [items, q, brandIds, source, sort]);
 
   const remove = async (e: TempEvent) => {
     if (!(await confirmDeleteEvent(e, confirm))) return;
@@ -308,17 +383,36 @@ export function EventsListPage() {
           </h1>
           <div className="muted small">Sự kiện ngắn hạn (demo, triển lãm, hội thảo…): file / thư mục đính kèm, ghi chú theo ngày và các bảng thiết bị import xlsx.</div>
         </div>
-        <div className="actions">{add}</div>
+        <div className="actions">
+          <button className="btn" onClick={() => setGoogleOpen(true)}>
+            <CalendarSync size={16} /> Google Calendar
+          </button>
+          {add}
+        </div>
       </div>
       <div className="toolbar">
+        <div className="seg" role="group" aria-label="Nguồn sự kiện">
+          {(
+            [
+              ['ALL', 'Tất cả'],
+              ['GOOGLE', 'GG Calendar'],
+              ['LOCAL', 'Local'],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} className={source === k ? 'on' : ''} aria-pressed={source === k} onClick={() => setSource(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
         <SearchInput value={q} onChange={setQ} placeholder="Tìm STT, tên event, Hãng, ghi chú…" width={300} />
         <MultiSelect label="Hãng" options={masters.brands.map((b) => ({ id: b.id, name: b.name, inactive: !b.isActive }))} value={brandIds} onChange={setBrandIds} />
-        {(q || brandIds.length > 0) && (
+        {(q || brandIds.length > 0 || source !== 'ALL') && (
           <button
             className="btn ghost sm"
             onClick={() => {
               setQ('');
               setBrandIds([]);
+              setSource('ALL');
             }}
           >
             <X size={14} /> Xóa bộ lọc
@@ -375,8 +469,16 @@ export function EventsListPage() {
                   onKeyDown={(x) => x.key === 'Enter' && (selId === e.id ? navigate(`/events/${e.id}`) : setSelId(e.id))}
                 >
                   <td className="num">{e.stt}</td>
-                  <td style={{ fontWeight: 600, minWidth: 180 }}>{e.name}</td>
-                  <td className="nowrap">{e.eventDate ? formatDate(e.eventDate) : dash}</td>
+                  <td style={{ fontWeight: 600, minWidth: 180 }}>
+                    {e.google && <GoogleChip />}
+                    {e.name}
+                    {e.google?.deleted && (
+                      <span className="badge gone" style={{ marginLeft: 6 }}>
+                        Đã xóa trên Google
+                      </span>
+                    )}
+                  </td>
+                  <td className="nowrap">{eventWhen(e) || dash}</td>
                   <td className="wrap" style={{ minWidth: 110 }}>{e.brands.length ? brandNames(e) : dash}</td>
                   <td className="clamp small muted">
                     <div>{latestNote(e) || dash}</div>
@@ -459,6 +561,7 @@ export function EventsListPage() {
         })()}
         </div>
       )}
+      {googleOpen && <GoogleCalendarDialog onClose={() => setGoogleOpen(false)} onSynced={() => load()} />}
       {form && (
         <EventForm
           event={form.event}
@@ -597,7 +700,13 @@ export function EventDetailPage() {
             {event.stt}. {event.name}
           </h1>
           <div className="row" style={{ marginTop: 8, gap: 6 }}>
-            {event.eventDate && <span className="badge accent">{formatDate(event.eventDate)}</span>}
+            {event.google && (
+              <span className="badge">
+                <GoogleChip />
+                Google Calendar
+              </span>
+            )}
+            {event.eventDate && <span className="badge accent">{eventWhen(event)}</span>}
             {event.brands.map((b) => (
               <span key={b.id} className="badge">
                 {b.name}
@@ -628,7 +737,8 @@ export function EventDetailPage() {
               <span className="k">Tên event</span>
               <span style={{ fontWeight: 600 }}>{event.name}</span>
               <span className="k">Ngày</span>
-              <span>{event.eventDate ? formatDate(event.eventDate) : dash}</span>
+              <span>{eventWhen(event) || dash}</span>
+              <GoogleInfoRows event={event} />
               <span className="k">Hãng</span>
               <span>{event.brands.length ? brandNames(event) : dash}</span>
             </div>

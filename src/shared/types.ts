@@ -321,8 +321,61 @@ export interface TempEvent {
   folderPath: string | null;
   files: LinkedFile[];
   importCount: number;
+  /** LOCAL = tự thêm trong app; GOOGLE = kéo về từ Google Calendar (tên / ngày / giờ do Google quản lý). */
+  source: TempEventSource;
+  /** Chỉ có ở sự kiện Google (null / '' với sự kiện local). */
+  google: TempEventGoogleInfo | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type TempEventSource = 'LOCAL' | 'GOOGLE';
+
+export interface TempEventGoogleInfo {
+  calendarId: string;
+  calendarName: string;
+  /** HH:mm theo giờ máy; null = sự kiện cả ngày. */
+  startTime: string | null;
+  endTime: string | null;
+  /** Ngày kết thúc (yyyy-mm-dd) khi khác ngày bắt đầu. */
+  endDate: string | null;
+  location: string;
+  description: string;
+  /** Link mở sự kiện trên Google Calendar. */
+  link: string | null;
+  /** Đã bị xóa trên Google nhưng còn ghi chú / file / Hãng / import trong app nên được giữ. */
+  deleted: boolean;
+  syncedAt: string | null;
+}
+
+/** Trạng thái kết nối Google Calendar (Client ID do người dùng tự tạo trên Google Cloud Console). */
+export interface GoogleStatus {
+  clientId: string;
+  hasClientSecret: boolean;
+  connected: boolean;
+  /** Email tài khoản Google đã kết nối. */
+  account: string | null;
+  /** Lịch đã chọn ở lần đồng bộ trước. */
+  calendarIds: string[];
+  lastSyncMonth: string | null;
+  lastSyncAt: string | null;
+}
+
+export interface GoogleCalendarInfo {
+  id: string;
+  name: string;
+  primary: boolean;
+  color: string | null;
+}
+
+export interface GoogleSyncResult {
+  month: string;
+  added: number;
+  updated: number;
+  removed: number;
+  /** Đã xóa trên Google nhưng còn dữ liệu local → giữ, đánh dấu. */
+  kept: number;
+  total: number;
 }
 
 export interface TempEventInput {

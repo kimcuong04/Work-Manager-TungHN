@@ -15,6 +15,7 @@ import * as calendar from './services/calendar';
 import * as equipment from './services/equipment';
 import * as freelance from './services/freelance';
 import * as events from './services/events';
+import { GOOGLE_ENDPOINTS, GoogleCalendarClient, type GoogleEndpoints } from './services/google';
 import * as master from './services/master';
 import * as notes from './services/notes';
 import * as passwords from './services/passwords';
@@ -51,6 +52,8 @@ export interface Desktop {
   /** Khởi động lại app (sau khi đổi thư mục dữ liệu). */
   relaunch(): void;
   dataLocation: { configDir: string; defaultDir: string };
+  /** Máy chủ Google (mặc định Google thật; e2e dùng máy chủ giả lập loopback). */
+  googleEndpoints?: GoogleEndpoints;
   updater: Pick<Updater, 'getStatus' | 'check' | 'install'>;
 }
 
@@ -68,6 +71,11 @@ export function createHandlers(ctx: Ctx, desktop: Desktop): Handlers {
   const pickedBackups = new Set<string>();
   const pickedDirs = new Set<string>();
   const dirKey = (p: string) => path.resolve(p).toLowerCase();
+  const google = new GoogleCalendarClient(ctx, {
+    fetch: (...a) => globalThis.fetch(...a),
+    openExternal: (url) => desktop.openExternal(url),
+    endpoints: desktop.googleEndpoints ?? GOOGLE_ENDPOINTS,
+  });
 
   /** Chỉ tạo/chuyển thư mục dự án vào nơi người dùng đã chọn qua hộp thoại (hoặc nơi lưu đã nhớ / nơi đang dùng). */
   const assertFolderParent = (parent: string | null | undefined, currentFolder?: string | null) => {
@@ -232,6 +240,13 @@ export function createHandlers(ctx: Ctx, desktop: Desktop): Handlers {
     createEvent: (input, opts) => events.createEvent(ctx, input, { noteHtml: typeof opts?.noteHtml === 'string' ? opts.noteHtml : undefined }),
     updateEvent: (id, input) => events.updateEvent(ctx, String(id), input),
     deleteEvent: (id) => events.deleteEvent(ctx, String(id)),
+    googleStatus: () => google.status(),
+    googleSaveConfig: (clientId, clientSecret) => google.saveConfig(clientId, clientSecret),
+    googleConnect: () => google.connect(),
+    googleCancelConnect: () => google.cancelConnect(),
+    googleDisconnect: () => google.disconnect(),
+    googleListCalendars: () => google.listCalendars(),
+    googleSync: (month, calendarIds) => google.syncMonth(month, calendarIds),
     setEventFiles: (id, files) => events.setEventFiles(ctx, String(id), files),
     setEventFolder: (id, folder) => events.setEventFolder(ctx, String(id), folder ? String(folder) : null),
     listEventNotes: (id) => notes.listEventNotes(ctx, String(id)),

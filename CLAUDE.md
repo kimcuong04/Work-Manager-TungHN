@@ -77,6 +77,12 @@ App tự cập nhật trên máy user, nên mọi thay đổi phải giữ đư�
    - Schema 16: Hãng của sự kiện ở bảng nối `temp_event_brands` (nhiều Hãng); cột `temp_events.brand_id` không còn dùng.
    - Hộp thoại chọn xlsx (`pickWorkbook(owner)`): thư mục của dự án / sự kiện → thư mục import gần nhất (`app_settings`
      key `last_import_dir`, ghi sau mỗi lần chọn file) → Downloads. Tìm kiếm kiểu `note` ở `searchNotes` (`search.ts`).
+17. **Google Calendar** (schema 17, `src/main/services/google.ts`): CHỈ kéo Google → `temp_events` theo tháng
+   (`source = 'GOOGLE'`, định danh `(google_calendar_id, google_event_id)`); tên / ngày / giờ / địa điểm / mô tả do Google
+   ghi đè khi đồng bộ, ghi chú / Hãng / file / import là dữ liệu local và được giữ. Xóa trên Google: không có dữ liệu local
+   thì gỡ, có thì `google_deleted = 1`. OAuth desktop (loopback 127.0.0.1 + PKCE, scope `calendar.readonly`); Client
+   Secret và refresh token mã hóa bằng `platform.encrypt` trong `app_settings` (`google_*`), không log. Máy chủ giả lập
+   (`PPM_GOOGLE_TEST_BASE`) chỉ nhận khi app chưa đóng gói. Hướng dẫn người dùng: `docs/google-calendar.md`.
 
 ## Phát hành bản cập nhật
 

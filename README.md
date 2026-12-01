@@ -118,6 +118,8 @@ Backup/Restore trong **Settings › Dữ liệu & Backup** xuất một file `.z
   trang chi tiết. Trang chi tiết mỗi sự kiện có **File & Attachments**
   (liên kết một thư mục có sẵn trên máy + nhiều file .pdf / .xlsx / .docx / .txt / .dwg), **Ghi chú theo ngày** (dán ảnh,
   kéo đổi cỡ ảnh) và ở dưới cùng **Import nhiều xlsx** xem dạng tab sheet (thanh tab ở trên bảng) như dự án.
+  **Google Calendar**: nút *Google Calendar* kéo lịch họp / sự kiện theo tháng về bảng (nhãn **G**, chỉ đọc, không đẩy
+  ngược); lọc **Tất cả / GG Calendar / Local**. Cách tạo Client ID: [docs/google-calendar.md](docs/google-calendar.md).
 - **To-do list** (dưới Calendar): chọn ngày (mặc định hôm nay); gõ **việc mới** chỉ cần Tên rồi Enter (bấm đúp để đổi tên),
   có mục **Vô thời hạn** (việc không gắn ngày) luôn hiện cạnh các ngày ở mọi chế độ xem; **kéo ☰ sang ngày khác** hoặc vào /
   ra khỏi Vô thời hạn để chuyển (xem 1 ngày thì khi kéo hiện các ô ngày lân cận để thả),
