@@ -184,8 +184,9 @@ export function saveProjectNote(ctx: Ctx, projectId: string, input: ProjectNoteI
     res = writeNote(ctx, projectId, input.noteDate, input.html);
     if (opts.addToCalendar) {
       if (!hasProjectStartEvent(ctx, projectId)) {
+        // Dự án chưa có Ngày bắt đầu thì không có sự kiện "Bắt đầu dự án" (event_date bắt buộc).
         const received = ctx.db.scalar<string>('SELECT received_date FROM projects WHERE id = ?', [projectId]);
-        addProjectStartEvent(ctx, projectId, name, received);
+        if (received) addProjectStartEvent(ctx, projectId, name, received);
       }
       addProjectUpdateEvent(ctx, projectId, name, [noteCalendarLine(input.noteDate, res.html, todayOf(ctx))]);
     }

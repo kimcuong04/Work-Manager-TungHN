@@ -74,7 +74,7 @@ export function listMaster(ctx: Ctx, kind: MasterKind): MasterItem[] {
   const dept = kind === 'salespersons';
   return ctx.db
     .all<Record<string, any>>(
-      `SELECT m.*, ${usageSql} AS usage_count${dept ? ', d.name AS department_name' : ''}${kind === 'brands' ? ', (SELECT COUNT(*) FROM knowledge_records k WHERE k.brand_id = m.id) AS knowledge_count' : ''} FROM ${s.table} m
+      `SELECT m.*, ${usageSql} AS usage_count${dept ? ', d.name AS department_name' : ''}${kind === 'brands' ? ', (SELECT COUNT(*) FROM knowledge_records k WHERE k.brand_id = m.id) AS knowledge_count, (SELECT COUNT(*) FROM experience_records e WHERE e.brand_id = m.id) AS experience_count' : ''} FROM ${s.table} m
        ${dept ? 'LEFT JOIN departments d ON d.id = m.department_id' : ''} ORDER BY ${ORDERED_MASTER_KINDS.includes(kind) ? 'm.sort_order, m.name' : 'm.name COLLATE NOCASE'}`,
     )
     .map((r) => ({
@@ -85,7 +85,7 @@ export function listMaster(ctx: Ctx, kind: MasterKind): MasterItem[] {
       usageCount: r.usage_count,
       ...(dept ? { departmentId: r.department_id ?? null, departmentName: r.department_name ?? null } : {}),
       ...(COLORED_MASTER_KINDS.includes(kind) ? { color: r.color ?? null } : {}),
-      ...(kind === 'brands' ? { knowledgeHidden: !!r.knowledge_hidden, knowledgeCount: Number(r.knowledge_count) || 0 } : {}),
+      ...(kind === 'brands' ? { knowledgeHidden: !!r.knowledge_hidden, knowledgeCount: Number(r.knowledge_count) || 0, experienceCount: Number(r.experience_count) || 0 } : {}),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }));

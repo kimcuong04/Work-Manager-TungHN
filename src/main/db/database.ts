@@ -142,13 +142,29 @@ export class Db {
     fs.renameSync(tmp, this.filePath);
   }
 
+  /** Thay toàn bộ dữ liệu; lỗi (vd backup từ bản app mới hơn) thì giữ nguyên DB đang chạy và file trên đĩa. */
   async replaceWith(bytes: Uint8Array): Promise<void> {
     const sql = await loadSql();
-    this.db.close();
+    const previous = this.db;
     this.db = new sql.Database(bytes);
-    this.applyPragmas();
-    migrate(this);
-    this.persist();
+    try {
+      this.applyPragmas();
+      migrate(this);
+      this.persist();
+    } catch (err) {
+      try {
+        this.db.close();
+      } catch {
+        /* bỏ qua */
+      }
+      this.db = previous;
+      this.inTx = false;
+      this.applyPragmas();
+      // migration có thể đã ghi một phần xuống file: ghi lại dữ liệu cũ.
+      this.persist();
+      throw err;
+    }
+    previous.close();
   }
 
   close(): void {

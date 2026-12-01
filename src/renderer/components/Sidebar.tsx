@@ -270,7 +270,8 @@ function JobNode({ jobType, openMap, toggle }: { jobType: JobType; openMap: Open
 function ExperienceNode({ openMap, toggle }: { openMap: OpenMap; toggle: (k: string, def?: boolean) => void }) {
   const { masters } = useAppData();
   const open = openMap.experience ?? false;
-  const brands = masters.brands.filter((b) => (b.isActive && !b.knowledgeHidden) || (b.knowledgeCount ?? 0) > 0);
+  // Giống trang Experience: Hãng đang dùng, hoặc đã ngưng nhưng còn bài Experience.
+  const brands = masters.brands.filter((b) => b.isActive || (b.experienceCount ?? 0) > 0);
   return (
     <>
       <div className="row" style={{ gap: 0 }}>
@@ -310,7 +311,8 @@ function ExperienceNode({ openMap, toggle }: { openMap: OpenMap; toggle: (k: str
 function KnowledgeNode({ openMap, toggle }: { openMap: OpenMap; toggle: (k: string, def?: boolean) => void }) {
   const { masters } = useAppData();
   const open = openMap.knowledge ?? false;
-  const brands = masters.brands.filter((b) => b.isActive || b.usageCount > 0);
+  // Giống trang Kiến thức: Hãng đã xóa khỏi Kiến thức (knowledgeHidden) không hiện, trừ khi còn bài.
+  const brands = masters.brands.filter((b) => (b.isActive && !b.knowledgeHidden) || (b.knowledgeCount ?? 0) > 0);
   return (
     <>
       <NavLink to="/knowledge" end className={({ isActive }) => `nav-row lvl-strong ${isActive ? 'active' : ''}`}>

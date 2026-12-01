@@ -2171,6 +2171,27 @@ try {
         /2 lần/.test(rowTxt) && /Anh Tuấn, Chị Lan/.test(tableRow) && /2 lần/.test(tableRow),
       tableRow.replace(/\s+/g, ' ').slice(0, 160),
     );
+
+    // v1.17: Người đồng hành đang dùng không xóa được → Settings cho Deactivate (trước đây không có nút).
+    await go(win, '#/settings');
+    await win.getByRole('button', { name: 'Danh mục (Master Data)' }).click();
+    await win.locator('[aria-label="Phân loại danh mục"]').getByRole('button', { name: 'Job Freelance' }).click();
+    await win.locator('.tabs.small').getByRole('button', { name: 'Người đồng hành' }).click();
+    await win.waitForTimeout(300);
+    const compRow = win.locator('tbody tr', { hasText: 'Anh Tuấn' });
+    const hasToggle = (await compRow.getByRole('button', { name: 'Deactivate' }).count()) === 1;
+    await compRow.getByRole('button', { name: 'Xóa' }).click();
+    await win.locator('.modal').getByRole('button', { name: 'Deactivate' }).click();
+    await win.waitForTimeout(300);
+    await shot(win, '73b-settings-companion-deactivated');
+    const tuan = (await call(win, 'listMaster', 'freelanceCompanions')).find((x) => x.name === 'Anh Tuấn');
+    const badge = await compRow.innerText();
+    check(
+      'Settings › Người đồng hành đang dùng: có nút Deactivate, bấm Xóa thì đề nghị Ngừng dùng thay vì báo lỗi',
+      hasToggle && tuan && !tuan.isActive && /Ngừng dùng/.test(badge),
+      badge.replace(/\s+/g, ' '),
+    );
+    await call(win, 'setMasterActive', 'freelanceCompanions', tuan.id, true);
   }
 
   // --- v1.14: Sự kiện tạm thời (dưới Kho thiết bị) ---
@@ -2224,8 +2245,19 @@ try {
     for (const b of ['Axis', 'Hikvision']) {
       await brandCombo.click();
       await brandCombo.fill(b);
+      if (b === 'Axis') await shot(win, '74b-event-brand-search');
       await win.locator('.popover .opt', { hasText: new RegExp('^' + b + '$') }).first().click();
+      if (b === 'Axis') {
+        await shot(win, '74c-event-brand-ticked');
+        const after = await win.evaluate(() => ({
+          q: document.querySelector('.modal input[role="combobox"]:focus')?.value ?? null,
+          shown: document.querySelectorAll('.popover.floating .opt').length,
+        }));
+        check('Sự kiện › Hãng: tick xong thì chữ tìm kiếm được xóa, con trỏ vẫn ở ô, danh sách hiện lại đủ Hãng', after.q === '' && after.shown > 1, JSON.stringify(after));
+      }
     }
+    // Danh sách Hãng vẫn mở (đủ Hãng) sau khi tick → đóng trước khi bấm sang ô ghi chú.
+    await win.keyboard.press('Escape');
     await win.locator('.modal .note-editor').click();
     await win.keyboard.type('Mang 3 camera demo, 1 NVR');
     await win.locator('.modal-foot').getByRole('button', { name: 'Thêm sự kiện' }).click();

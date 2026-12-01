@@ -128,6 +128,8 @@ export interface MasterItem {
   knowledgeHidden?: boolean;
   /** Chỉ có ở Hãng: số bài Kiến thức của Hãng. */
   knowledgeCount?: number;
+  /** Chỉ có ở Hãng: số bài Experience của Hãng. */
+  experienceCount?: number;
   createdAt: string;
   updatedAt: string;
 }

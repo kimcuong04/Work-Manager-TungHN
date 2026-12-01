@@ -297,6 +297,8 @@ function MasterList({ kind }: { kind: MasterKind }) {
   const reload = () => refresh('masters', 'projects', 'freelance');
   const ordered = ORDERED_MASTER_KINDS.includes(kind);
   const colored = COLORED_MASTER_KINDS.includes(kind);
+  // Danh mục đang dùng thì không xóa cứng được (master.ts chặn) — chỉ Ngừng dùng.
+  const deactivatable = kind === 'brands' || kind === 'freelanceCompanions';
   const move = async (item: MasterItem, dir: -1 | 1) => {
     try {
       await api.moveMaster(kind, item.id, dir);
@@ -334,10 +336,13 @@ function MasterList({ kind }: { kind: MasterKind }) {
   };
   const remove = async (item: MasterItem) => {
     if (item.usageCount > 0) {
-      if (kind === 'brands') {
+      if (deactivatable) {
         const ok = await confirm({
-          title: 'Hãng đang được sử dụng',
-          message: `Hãng "${item.name}" đang được ${item.usageCount} dự án / bản ghi Warranty / Experience / Kiến thức tham chiếu nên không thể xóa cứng. Chuyển sang Ngừng dùng (Deactivate) để giữ dữ liệu lịch sử?`,
+          title: `${MASTER_LABEL[kind]} đang được sử dụng`,
+          message:
+            kind === 'brands'
+              ? `Hãng "${item.name}" đang được ${item.usageCount} dự án / bản ghi Warranty / Experience / Kiến thức tham chiếu nên không thể xóa cứng. Chuyển sang Ngừng dùng (Deactivate) để giữ dữ liệu lịch sử?`
+              : `"${item.name}" đang có trong ${item.usageCount} job Freelance nên không thể xóa cứng. Chuyển sang Ngừng dùng (Deactivate) để giữ dữ liệu lịch sử?`,
           confirmText: 'Deactivate',
         });
         if (ok) await toggleActive(item);
@@ -386,7 +391,7 @@ function MasterList({ kind }: { kind: MasterKind }) {
             <tr>
               <th>Tên</th>
               <th className="num">Đang dùng</th>
-              {kind === 'brands' && <th>Trạng thái</th>}
+              {deactivatable && <th>Trạng thái</th>}
               {kind === 'salespersons' && <th>Phòng ban</th>}
               {colored && <th>Màu</th>}
               <th style={{ width: 1 }} />
@@ -426,7 +431,7 @@ function MasterList({ kind }: { kind: MasterKind }) {
                   )}
                 </td>
                 <td className="num">{it.usageCount}</td>
-                {kind === 'brands' && <td>{it.isActive ? <span className="badge accent">Đang dùng</span> : <span className="badge">Ngừng dùng</span>}</td>}
+                {deactivatable && <td>{it.isActive ? <span className="badge accent">Đang dùng</span> : <span className="badge">Ngừng dùng</span>}</td>}
                 {kind === 'salespersons' && (
                   <td>
                     <select
@@ -478,7 +483,7 @@ function MasterList({ kind }: { kind: MasterKind }) {
                     <button className="btn sm icon ghost" aria-label="Sửa tên" title="Sửa tên" onClick={() => setEditing({ id: it.id, name: it.name })}>
                       <Pencil size={14} />
                     </button>
-                    {kind === 'brands' && (
+                    {deactivatable && (
                       <button className="btn sm icon ghost" aria-label={it.isActive ? 'Deactivate' : 'Activate'} title={it.isActive ? 'Ngừng dùng (Deactivate)' : 'Dùng lại (Activate)'} onClick={() => toggleActive(it)}>
                         {it.isActive ? <PowerOff size={14} /> : <Power size={14} />}
                       </button>

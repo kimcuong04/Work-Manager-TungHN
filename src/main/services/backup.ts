@@ -133,12 +133,26 @@ export async function restoreBackup(ctx: Ctx, file: string): Promise<void> {
       if (!SAFE_ENTRY.test(e.entryName)) continue;
       fs.writeFileSync(path.join(staging, e.entryName), e.getData());
     }
-    for (const dir of ['images', 'thumbs'] as const) {
-      const live = dir === 'images' ? ctx.paths.imagesDir : ctx.paths.thumbsDir;
-      fs.rmSync(live, { recursive: true, force: true });
-      fs.renameSync(path.join(staging, dir), live);
+    // Ảnh đang dùng được cất sang staging (không xóa) cho tới khi nạp DB mới thành công;
+    // nạp DB lỗi thì trả ảnh cũ về chỗ để dữ liệu đang chạy vẫn đủ ảnh.
+    const swapped: { live: string; old: string }[] = [];
+    try {
+      for (const dir of ['images', 'thumbs'] as const) {
+        const live = dir === 'images' ? ctx.paths.imagesDir : ctx.paths.thumbsDir;
+        const old = path.join(staging, `old-${dir}`);
+        if (fs.existsSync(live)) fs.renameSync(live, old);
+        else fs.mkdirSync(old, { recursive: true });
+        swapped.push({ live, old });
+        fs.renameSync(path.join(staging, dir), live);
+      }
+      await ctx.db.replaceWith(dbBytes);
+    } catch (err) {
+      for (const { live, old } of swapped.reverse()) {
+        fs.rmSync(live, { recursive: true, force: true });
+        fs.renameSync(old, live);
+      }
+      throw err;
     }
-    await ctx.db.replaceWith(dbBytes);
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }

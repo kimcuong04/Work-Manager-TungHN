@@ -143,7 +143,8 @@ export function commitImport(ctx: Ctx, s: ImportStore, ownerId: string, payload:
       ]),
     );
     if (payload.workbookSignature && Array.isArray(payload.mappings) && payload.mappings.length) {
-      ctx.db.run('DELETE FROM import_column_mappings WHERE workbook_signature = ?', [payload.workbookSignature]);
+      // Chỉ thay mapping của import bảng thiết bị; mapping Import hàng loạt (`bulk.<loại>.*`) cùng file được giữ.
+      ctx.db.run("DELETE FROM import_column_mappings WHERE workbook_signature = ? AND target_field NOT LIKE 'bulk.%'", [payload.workbookSignature]);
       for (const m of payload.mappings)
         ctx.db.run('INSERT OR REPLACE INTO import_column_mappings VALUES (?,?,?,?)', [
           payload.workbookSignature, str(m.sheetName), str(m.sourceColumn), str(m.targetField),

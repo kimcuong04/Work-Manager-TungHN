@@ -355,7 +355,18 @@ export function MultiSelect({ label, options, value, onChange }: { label: string
           )}
           {shown.length === 0 && <div className="opt-empty">Không có mục phù hợp</div>}
           {shown.map((o) => (
-            <button type="button" key={o.id} className="opt" onClick={() => toggle(o.id)} role="menuitemcheckbox" aria-checked={value.includes(o.id)}>
+            <button
+              type="button"
+              key={o.id}
+              className="opt"
+              onClick={() => {
+                toggle(o.id);
+                // Đã tick xong thì xóa chữ tìm kiếm để thấy lại cả danh sách.
+                setQ('');
+              }}
+              role="menuitemcheckbox"
+              aria-checked={value.includes(o.id)}
+            >
               <span
                 style={{
                   width: 16,
@@ -755,7 +766,12 @@ export function MultiSearchSelect({
               key={o.id}
               className={`opt ${value.includes(o.id) ? 'selected' : ''}`}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => toggle(o.id)}
+              onClick={() => {
+                toggle(o.id);
+                // Đã tick xong thì xóa chữ tìm kiếm, giữ con trỏ trong ô để gõ tiếp Hãng khác.
+                setQ('');
+                inputRef.current?.focus();
+              }}
               role="option"
               aria-selected={value.includes(o.id)}
             >
@@ -898,7 +914,14 @@ export function FilterMenu({ attrs, onClear }: { attrs: FilterAttr[]; onClear?: 
                     {shown.map((o) => {
                       const on = value.includes(o.id);
                       return (
-                        <button type="button" key={o.id} className={`opt ${on ? 'selected' : ''}`} onClick={() => toggle(o.id)} role="option" aria-selected={on}>
+                        <button type="button" key={o.id} className={`opt ${on ? 'selected' : ''}`}
+                          onClick={() => {
+                            toggle(o.id);
+                            setQ('');
+                          }}
+                          role="option"
+                          aria-selected={on}
+                        >
                           <span className={`check-box ${current.single ? 'radio' : ''} ${on ? 'on' : ''}`}>{on && <Check size={12} />}</span>
                           <span className={`grow ${o.inactive ? 'faint' : ''}`}>{o.name}</span>
                           {o.hint && <span className="faint small">{o.hint}</span>}

@@ -95,7 +95,16 @@ Rồi chỉ cần nhờ user chạy `release.bat`.
 
 **Quy trình user yêu cầu với Claude**: develop hết một lượt → chạy e2e và cho user xem quá trình test (ảnh chụp các bước)
 → hiện hộp thoại hỏi user có muốn release không. Chỉ khi user đồng ý mới chuẩn bị `.release-msg.txt` / chạy release;
-user tự bấm `release.bat` nếu Claude không chạy được git trên máy. Các bước thủ công tương đương:
+user tự bấm `release.bat` nếu Claude không chạy được git trên máy.
+
+**Claude chạy trực tiếp trên máy user** (Claude Code desktop — git đã đăng nhập sẵn qua Git Credential Manager, repo
+`kimcuong04/Work-Manager-TungHN` để Public): sau khi user đồng ý release thì tự chạy
+`npm run release -- <patch|minor> -m "<tiêu đề tiếng Việt>" --yes` (không có TTY nên không hỏi lại), rồi theo dõi
+GitHub Actions qua API công khai `https://api.github.com/repos/kimcuong04/Work-Manager-TungHN/actions/runs` (bước lỗi:
+`.../actions/runs/<id>/jobs`) cho tới khi Release có đủ `latest.yml` + `.exe` + `.blockmap`, rồi báo link Release cho user.
+Script dừng nếu máy thiếu commit trên GitHub — `git pull --ff-only` trước khi bắt đầu làm.
+
+Các bước thủ công tương đương:
 
 1. Commit thay đổi (tiêu đề commit thành ghi chú "Có gì mới" hiển thị cho user — viết rõ ràng bằng tiếng Việt;
    commit bắt đầu bằng `chore:`, `ci:`, `test:`, `build:` không được đưa vào ghi chú).
