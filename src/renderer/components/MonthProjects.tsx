@@ -9,7 +9,7 @@ import { latestNote, type ProjectView } from '../lib/projects';
 import { api } from '../api';
 import { useAppData } from '../state/AppData';
 import { useUi } from '../state/ui';
-import { EmptyState, StatusBadge } from './common';
+import { DateInput, EmptyState, StatusBadge } from './common';
 import { SelectBox } from './Selection';
 import { XlsxExportDialog, type ExportColumn } from './XlsxExportDialog';
 import { useTableResize } from '../lib/tableResize';
@@ -21,6 +21,12 @@ function toUsDatePrefix(note: string): string {
 
 type Basis = 'any' | 'received' | 'due';
 const BASIS_LABEL: Record<Basis, string> = { any: 'Bắt đầu hoặc tới hạn', received: 'Theo ngày bắt đầu', due: 'Theo ngày tới hạn' };
+
+/** Xem / xuất theo một tháng, hoặc theo khoảng ngày tự chọn (Từ ngày – Đến ngày). */
+type Mode = 'month' | 'range';
+
+/** dd-mm-yyyy (dùng cho tên file / sheet: không có dấu "/"). */
+const dashDate = (iso: string) => formatDate(iso).replace(/\//g, '-');
 
 function shiftMonth(ym: string, d: number): string {
   const [y, m] = ym.split('-').map(Number);
@@ -64,21 +70,31 @@ export function monthNotesCell(rows: { noteDate: string; text: string }[]): stri
     .join('\n');
 }
 
-/** Dashboard: tóm tắt các dự án có ngày bắt đầu và/hoặc ngày tới hạn rơi vào tháng đang xem; xuất được ra .xlsx. */
+/**
+ * Dashboard: tóm tắt các dự án có ngày bắt đầu và/hoặc ngày tới hạn rơi vào tháng đang xem — hoặc vào một khoảng ngày tự
+ * chọn; xuất được ra .xlsx (kèm ghi chú theo ngày trong đúng tháng / khoảng đó).
+ */
 export function MonthProjects({ scoped }: { scoped: ProjectView[] }) {
   const tableRef = useTableResize('month-projects');
   const { today } = useAppData();
   const navigate = useNavigate();
   const thisMonth = today.slice(0, 7);
+  const [mode, setMode] = useSessionState<Mode>('dash-month-mode', 'month');
   const [ym, setYm] = useSessionState('dash-month', thisMonth);
+  const [range, setRange] = useSessionState<{ from: string | null; to: string | null }>('dash-range', { from: `${thisMonth}-01`, to: today });
   const [basis, setBasis] = useSessionState<Basis>('dash-month-basis', 'any');
   const [exporting, setExporting] = useState(false);
   const [monthNotes, setMonthNotes] = useState<Map<string, string> | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const { toastError } = useUi();
   const [y, m] = ym.split('-').map(Number);
-  const { from, to } = monthRange(y, m);
+  const isRange = mode === 'range';
+  const rangeError = isRange && (!range.from || !range.to) ? 'Chọn đủ Từ ngày và Đến ngày.' : isRange && range.from! > range.to! ? 'Từ ngày phải trước hoặc bằng Đến ngày.' : null;
+  const { from, to } = isRange ? (rangeError ? { from: '9999-12-31', to: '0000-01-01' } : { from: range.from!, to: range.to! }) : monthRange(y, m);
   const inMonth = (d: string | null) => !!d && d >= from && d <= to;
+  /** "tháng 12/2026" hoặc "01/11/2026 – 15/12/2026" — dùng trong tiêu đề, cột ghi chú, thông báo. */
+  const periodLabel = isRange ? (rangeError ? 'khoảng ngày' : `${formatDate(from)} – ${formatDate(to)}`) : `tháng ${m}/${y}`;
+  const periodWord = isRange ? 'trong khoảng' : 'trong tháng';
 
   const list = useMemo(
     () =>
@@ -117,23 +133,42 @@ export function MonthProjects({ scoped }: { scoped: ProjectView[] }) {
   return (
     <section className="card card-pad">
       <h2 className="card-title wrap-title">
-        <CalendarRange size={18} /> Dự án trong tháng
+        <CalendarRange size={18} /> {isRange ? 'Dự án theo khoảng ngày' : 'Dự án trong tháng'}
         <span className="badge accent">{list.length}</span>
         <span className="grow" />
-        <span className="row" style={{ gap: 4, fontWeight: 400 }}>
-          <button className="btn sm icon ghost" aria-label="Tháng trước" onClick={() => setYm(shiftMonth(ym, -1))}>
-            <ChevronLeft size={16} />
-          </button>
-          <span className="month-label">
-            Tháng {m}/{y}
-          </span>
-          <button className="btn sm icon ghost" aria-label="Tháng sau" onClick={() => setYm(shiftMonth(ym, 1))}>
-            <ChevronRight size={16} />
-          </button>
-          {ym !== thisMonth && (
-            <button className="btn sm ghost" onClick={() => setYm(thisMonth)}>
-              Tháng này
+        <span className="row wrap" style={{ gap: 4, fontWeight: 400 }}>
+          <div className="seg" role="group" aria-label="Xem theo">
+            <button className={!isRange ? 'on' : ''} aria-pressed={!isRange} onClick={() => setMode('month')}>
+              Tháng
             </button>
+            <button className={isRange ? 'on' : ''} aria-pressed={isRange} onClick={() => setMode('range')}>
+              Khoảng ngày
+            </button>
+          </div>
+          {isRange ? (
+            <span className="row range-inputs" style={{ gap: 4 }}>
+              <span className="small muted">Từ</span>
+              <DateInput id="dash-range-from" value={range.from} onChange={(v) => setRange({ ...range, from: v })} invalid={!!rangeError && !!range.from && !!range.to} />
+              <span className="small muted">đến</span>
+              <DateInput id="dash-range-to" value={range.to} onChange={(v) => setRange({ ...range, to: v })} invalid={!!rangeError && !!range.from && !!range.to} />
+            </span>
+          ) : (
+            <>
+              <button className="btn sm icon ghost" aria-label="Tháng trước" onClick={() => setYm(shiftMonth(ym, -1))}>
+                <ChevronLeft size={16} />
+              </button>
+              <span className="month-label">
+                Tháng {m}/{y}
+              </span>
+              <button className="btn sm icon ghost" aria-label="Tháng sau" onClick={() => setYm(shiftMonth(ym, 1))}>
+                <ChevronRight size={16} />
+              </button>
+              {ym !== thisMonth && (
+                <button className="btn sm ghost" onClick={() => setYm(thisMonth)}>
+                  Tháng này
+                </button>
+              )}
+            </>
           )}
           <select className="select" style={{ width: 200, height: 30, fontSize: 13 }} value={basis} onChange={(e) => setBasis(e.target.value as Basis)} aria-label="Tiêu chí tháng">
             {(Object.keys(BASIS_LABEL) as Basis[]).map((k) => (
@@ -146,22 +181,24 @@ export function MonthProjects({ scoped }: { scoped: ProjectView[] }) {
             className="btn sm"
             disabled={!list.length}
             onClick={() => void openExport()}
-            title={chosen.length ? `Xuất ${chosen.length} dự án đã chọn ra file Excel` : 'Chưa chọn dự án nào: xuất tất cả dự án trong tháng'}
+            title={chosen.length ? `Xuất ${chosen.length} dự án đã chọn ra file Excel` : `Chưa chọn dự án nào: xuất tất cả dự án ${periodWord}`}
           >
             <FileDown size={14} /> {chosen.length ? `Xuất ${chosen.length} dự án đã chọn` : 'Xuất xlsx (tất cả)'}
           </button>
         </span>
       </h2>
-      {list.length === 0 ? (
-        <EmptyState title={`Không có dự án nào trong tháng ${m}/${y}`} text="Thử đổi tháng hoặc tiêu chí lọc." />
+      {rangeError ? (
+        <EmptyState title={rangeError} text="Chọn khoảng ngày để xem và xuất các dự án bắt đầu / tới hạn trong khoảng đó." />
+      ) : list.length === 0 ? (
+        <EmptyState title={`Không có dự án nào ${isRange ? `từ ${periodLabel.replace(' – ', ' đến ')}` : periodLabel}`} text={isRange ? 'Thử đổi khoảng ngày hoặc tiêu chí lọc.' : 'Thử đổi tháng hoặc tiêu chí lọc.'} />
       ) : (
         <>
           <div className="row small muted" style={{ gap: 14, marginBottom: 10 }}>
             <span>
-              <b>{received}</b> bắt đầu trong tháng
+              <b>{received}</b> bắt đầu {periodWord}
             </span>
             <span>
-              <b>{due}</b> tới hạn trong tháng
+              <b>{due}</b> tới hạn {periodWord}
             </span>
             <span>
               <b>{done}</b> đã hoàn thành
@@ -187,7 +224,7 @@ export function MonthProjects({ scoped }: { scoped: ProjectView[] }) {
                       checked={allOn}
                       indeterminate={chosen.length > 0 && !allOn}
                       onChange={() => setPicked(allOn ? new Set() : new Set(list.map((p) => p.id)))}
-                      label="Chọn tất cả dự án trong tháng"
+                      label={`Chọn tất cả dự án ${periodWord}`}
                     />
                   </th>
                   <th className="num">STT</th>
@@ -233,14 +270,19 @@ export function MonthProjects({ scoped }: { scoped: ProjectView[] }) {
       )}
       {exporting && monthNotes && (
         <XlsxExportDialog
-          title={chosen.length ? `Xuất ${chosen.length} dự án đã chọn — tháng ${m}/${y}` : `Xuất dự án tháng ${m}/${y}`}
+          title={chosen.length ? `Xuất ${chosen.length} dự án đã chọn — ${periodLabel}` : `Xuất dự án ${periodLabel}`}
           columns={[
             ...EXPORT_COLUMNS,
-            { key: 'monthNotes', label: `Ghi chú trong tháng ${m}/${y}`, type: 'multiline', value: (p) => monthNotes.get(p.id) ?? '' },
+            {
+              key: 'monthNotes',
+              label: isRange ? `Ghi chú từ ${formatDate(from)} đến ${formatDate(to)}` : `Ghi chú trong tháng ${m}/${y}`,
+              type: 'multiline',
+              value: (p) => monthNotes.get(p.id) ?? '',
+            },
           ]}
           rows={exportRows}
-          fileName={`Du-an-thang-${String(m).padStart(2, '0')}-${y}`}
-          sheetName={`Tháng ${m}-${y}`}
+          fileName={isRange ? `Du-an-${dashDate(from)}-den-${dashDate(to)}` : `Du-an-thang-${String(m).padStart(2, '0')}-${y}`}
+          sheetName={isRange ? `${dashDate(from)} đến ${dashDate(to)}` : `Tháng ${m}-${y}`}
           onClose={() => {
             setExporting(false);
             setMonthNotes(null);

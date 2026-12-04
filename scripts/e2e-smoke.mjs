@@ -906,6 +906,53 @@ try {
     const allBtn = await monthCard.getByRole('button', { name: /Xuất xlsx \(tất cả\)/ }).count();
     check('Dự án trong tháng: tick dự án → chỉ xuất các dự án đó; bỏ tick → xuất tất cả', picked.length === 3 && allBtn === 1 && stayed === '#/', `${picked.length - 1} dòng đã xuất`);
   }
+  // --- v1.19: Dashboard — xem / xuất theo khoảng ngày tự chọn ---
+  {
+    const toDmy = (d) => d.split('-').reverse().join('/');
+    const toDash = (d) => d.split('-').reverse().join('-');
+    const [cy, cm] = day(0).split('-').map(Number);
+    const first = `${day(0).slice(0, 7)}-01`;
+    const last = iso(new Date(cy, cm, 0));
+    const card = win.locator('.card', { has: win.locator('[aria-label="Xem theo"]') });
+    const setDay = async (sel, d) => {
+      await card.locator(sel).fill(toDmy(d));
+      await card.locator(sel).press('Enter');
+    };
+    await card.locator('[aria-label="Xem theo"]').getByRole('button', { name: 'Khoảng ngày' }).click();
+    await setDay('#dash-range-from', day(5));
+    await setDay('#dash-range-to', day(-5));
+    await win.waitForTimeout(200);
+    const errShown = await card.getByText('Từ ngày phải trước hoặc bằng Đến ngày.').isVisible();
+    const errExportOff = await card.getByRole('button', { name: /Xuất xlsx/ }).isDisabled();
+    await setDay('#dash-range-from', first);
+    await setDay('#dash-range-to', last);
+    await win.waitForTimeout(300);
+    const rangeTitle = await card.locator('.card-title').innerText();
+    const rangeRows = await card.locator('tbody tr').count();
+    const stats = await card.locator('.row.small.muted').first().innerText();
+    await shot(win, '03d-dashboard-range');
+    const xlsxRange = path.join(root, 'du-an-khoang-ngay.xlsx');
+    await stubSave(app, xlsxRange);
+    await card.getByRole('button', { name: /Xuất xlsx \(tất cả\)/ }).click();
+    await win.waitForSelector('.modal .export-cols');
+    const dlgTitle = await win.locator('.modal-head h2').innerText();
+    await shot(win, '03e-range-export');
+    await win.getByRole('button', { name: /Xuất \.xlsx/ }).click();
+    await win.waitForTimeout(600);
+    const book = fs.existsSync(xlsxRange) ? XLSX.read(fs.readFileSync(xlsxRange)) : null;
+    const sheetName = book ? Object.keys(book.Sheets)[0] : '';
+    const rows = book ? XLSX.utils.sheet_to_json(book.Sheets[sheetName], { header: 1 }) : [];
+    await card.locator('[aria-label="Xem theo"]').getByRole('button', { name: 'Tháng', exact: true }).click();
+    await win.waitForTimeout(200);
+    const backToMonth = await win.locator('.card', { hasText: 'Dự án trong tháng' }).count();
+    check(
+      'Dashboard › Khoảng ngày: chọn Từ – Đến (báo lỗi khi đảo ngược), danh sách + xuất xlsx theo khoảng (tên sheet / cột ghi chú theo khoảng); quay lại Tháng',
+      errShown && errExportOff && /Dự án theo khoảng ngày/.test(rangeTitle) && rangeRows === monthRows && /trong khoảng/.test(stats) &&
+        dlgTitle.includes(`${toDmy(first)} – ${toDmy(last)}`) && sheetName === `${toDash(first)} đến ${toDash(last)}` && rows.length === monthRows + 1 &&
+        (rows[0] ?? []).includes(`Ghi chú từ ${toDmy(first)} đến ${toDmy(last)}`) && backToMonth === 1,
+      JSON.stringify({ rangeRows, monthRows, sheetName, dlgTitle, head: (rows[0] ?? []).slice(-1) }),
+    );
+  }
 
 
   // --- v1.4: Xóa dự án — Hủy / Xóa / Xóa cả folder local ---

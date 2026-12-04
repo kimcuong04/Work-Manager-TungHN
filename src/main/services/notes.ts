@@ -67,7 +67,7 @@ function listNotes(ctx: Ctx, store: NoteStore, ownerId: string): Record<string, 
   return ctx.db.all<Record<string, any>>(`SELECT * FROM ${store.notes} WHERE ${store.owner} = ? ORDER BY note_date DESC`, [ownerId]);
 }
 
-/** Ghi chú (chữ thuần) của mọi dự án trong khoảng ngày, cũ trước — cho cột "Ghi chú trong tháng" khi xuất xlsx. */
+/** Ghi chú (chữ thuần) của mọi dự án trong khoảng ngày, cũ trước — cho cột "Ghi chú trong tháng / khoảng ngày" khi xuất xlsx. */
 export function listProjectNotesInRange(ctx: Ctx, from: string, to: string): NoteTextRow[] {
   if (!isValidISODate(from) || !isValidISODate(to)) throw new AppError('Khoảng ngày không hợp lệ.');
   return ctx.db

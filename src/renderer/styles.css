@@ -4211,3 +4211,12 @@ input.select-box {
   max-height: 220px;
   overflow: auto;
 }
+
+/* Dashboard › Dự án theo khoảng ngày: 2 ô ngày gọn trên thanh tiêu đề */
+.range-inputs .combo-input {
+  width: 138px;
+}
+.range-inputs .input {
+  height: 30px;
+  font-size: 13px;
+}
